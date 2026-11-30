@@ -134,6 +134,9 @@
   .opt .tag { flex: none; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #3a3d41; color: #bbb; }
   .opt.cur { border-color: #1177bb; }
   .opt.cur::after { content: "✓"; color: #4af; flex: none; }
+  .grp { font-size: 12px; font-weight: 600; color: #8ab4f8; margin: 12px 4px 6px; }
+  h3 + .grp { margin-top: 0; }
+  .opt .fallback { flex: 1; min-width: 0; }
   .askQ { white-space: pre-line; line-height: 1.5; margin: 6px 4px 16px !important; color: #e6e6e6 !important; }
   .askBtns { display: flex; gap: 10px; }
   .askBtns button { flex: 1; padding: 12px; font-size: 15px; }
@@ -610,31 +613,81 @@ const RISKY = /^(stop|reject|deny|undo|discard|revert|cancel|delete|remove|停�
 
 const KIND_TAG = { agents: 'Agents', ssh: 'SSH', local: '本地' };
 
-// Cursor titles look like "file.py — Folder [SSH: host]"; the window is identified by folder (+ host), not the open file.
+// Cursor titles: "file.py — Folder [SSH: host]" on macOS, "file.py - Folder - Cursor" on Windows.
+// The window is identified by the project folder (+ host), not the open file.
 function winLabel(title) {
-  const host = /\[SSH: ([^\]]+)\]/.exec(title)?.[1];
-  const parts = title.replace(/\s*\[SSH: [^\]]+\]\s*$/, '').split(' — ').map(s => s.replace(/^●\s*/, '').trim());
-  const folder = parts.pop() || title;
-  return { name: host ? `${folder} · ${host}` : folder, file: parts.join(' — ') };
+  const raw = String(title || '');
+  if (raw === 'Cursor Agents') return { name: 'Agents', file: '', project: 'Agents' };
+  const host = /\[SSH: ([^\]]+)\]/.exec(raw)?.[1];
+  const parts = raw.replace(/\s*\[SSH: [^\]]+\]\s*$/, '').replace(/^●\s*/, '').trim()
+    .split(/\s+—\s+|\s+-\s+/).map(s => s.trim()).filter(Boolean);
+  if (parts.length > 1 && parts[parts.length - 1] === 'Cursor') parts.pop();
+  const folder = parts.pop() || raw;
+  const name = host ? `${folder} · ${host}` : folder;
+  return { name, file: parts.join(' — '), project: name };
 }
 
 function showWindows() {
-  const rows = windows.map(w => `<button class="opt ${w.id === currentWindow ? 'cur' : ''}" data-win="${esc(w.id)}">
-    <span class="tag">${KIND_TAG[w.kind] || ''}</span><span class="lbl">${esc(winLabel(w.title || w.id).name)}${winLabel(w.title || '').file ? `<span class="sub">${esc(winLabel(w.title).file)}</span>` : ''}</span></button>`).join('');
-  openSheet('windows', `<h3>切换 Cursor 窗口</h3>${rows || '<div class="hint">没有找到窗口</div>'}`);
+  const groups = new Map();
+  for (const w of windows) {
+    const label = winLabel(w.title || '');
+    const project = w.kind === 'agents' ? 'Agents' : (label.project || '窗口');
+    if (!groups.has(project)) groups.set(project, []);
+    groups.get(project).push({ w, label });
+  }
+  const currentProject = [...groups].find(([, items]) => items.some(x => x.w.id === currentWindow))?.[0];
+  const keys = [...groups.keys()].sort((a, b) => {
+    const rank = k => k === currentProject ? 0 : k === 'Agents' ? 2 : 1;
+    return rank(a) - rank(b) || a.localeCompare(b, 'zh');
+  });
+  const body = keys.map(project => {
+    const items = groups.get(project);
+    const head = `<div class="grp">${esc(project)}</div>`;
+    const rows = items.map(({ w, label }) => {
+      const body = label.file
+        ? `<span class="lbl">${esc(label.file)}</span>`
+        : (items.length > 1 ? '<span class="fallback">这个窗口</span>' : `<span class="lbl">${esc(project)}</span>`);
+      return `<button class="opt ${w.id === currentWindow ? 'cur' : ''}" data-win="${esc(w.id)}">
+        <span class="tag">${KIND_TAG[w.kind] || ''}</span>${body}</button>`;
+    }).join('');
+    return head + rows;
+  }).join('');
+  openSheet('windows', `<h3>切换 Cursor 窗口</h3>${body || '<div class="hint">没有找到窗口</div>'}`);
 }
 $('title').onclick = () => { send({ t: 'windows' }); showWindows(); };
 
 const MENU_TITLE = { mode: '选择模式', model: '选择模型', history: '历史对话' };
+// Sidebar history labels arrive as "项目 · 对话标题". Group those; leave model/mode lists flat.
+function historyEntry(it) {
+  if (it.project) return { project: it.project, chat: it.chat || it.label };
+  const i = it.label.indexOf(' · ');
+  if (i <= 0) return { project: '', chat: it.label };
+  return { project: it.label.slice(0, i), chat: it.label.slice(i + 3) };
+}
+
+function menuButtons(kind, items) {
+  const button = it => {
+    const pick = `<button class="opt ${it.checked ? 'cur' : ''}" data-kind="${kind}" data-label="${esc(it.label)}"><span class="lbl">${esc(it.text || it.label)}</span></button>`;
+    return it.params ? `<div class="optRow">${pick}<button class="paramBtn" data-params="${esc(it.id)}" data-plabel="${esc(it.label)}">参数</button></div>` : pick;
+  };
+  if (kind !== 'history') return items.map(it => button({ ...it, text: it.label })).join('');
+  const groups = new Map();
+  for (const it of items) {
+    const { project, chat } = historyEntry(it);
+    const key = project || '其他';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ ...it, text: chat });
+  }
+  if (groups.size === 1 && groups.has('其他')) return items.map(it => button({ ...it, text: it.label })).join('');
+  return [...groups].map(([project, list]) => `<div class="grp">${esc(project)}</div>` + list.map(button).join('')).join('');
+}
+
 function showMenu(kind, items, max) {
   if (!items.length) return status('菜单是空的，可能 Cursor 版本不同', false);
   status('');
   const maxRow = typeof max === 'boolean'
     ? `<button class="opt" data-max><span class="lbl">MAX Mode<span class="sub">更大上下文、更贵</span></span><span class="switch ${max ? 'on' : ''}"></span></button>` : '';
-  openSheet('menu', `<h3>${MENU_TITLE[kind] || ''}</h3>` + maxRow + items.map(it => {
-    const pick = `<button class="opt ${it.checked ? 'cur' : ''}" data-kind="${kind}" data-label="${esc(it.label)}"><span class="lbl">${esc(it.label)}</span></button>`;
-    return it.params ? `<div class="optRow">${pick}<button class="paramBtn" data-params="${esc(it.id)}" data-plabel="${esc(it.label)}">参数</button></div>` : pick;
-  }).join(''));
+  openSheet('menu', `<h3>${MENU_TITLE[kind] || ''}</h3>` + maxRow + menuButtons(kind, items));
 }
 
 function showChanges(m) {
