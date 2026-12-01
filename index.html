@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -113,7 +113,9 @@
   #chatTools button { font-size: 12.5px; padding: 3px 10px; border-radius: 14px; flex: none; white-space: nowrap; }
   #chatTools #pickModel { flex: 0 1 auto; min-width: 84px; overflow: hidden; text-overflow: ellipsis; }
   .row { display: flex; gap: 8px; min-width: 0; align-items: flex-end; }
-  textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 32vh; padding: 9px 10px; resize: none; font-size: 16px; line-height: 1.35; }
+  textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 96px; padding: 9px 10px; resize: none; font-size: 16px; line-height: 1.35; }
+  body.kb #chatTools, body.kb #msg { display: none; }
+  body.kb footer { padding-top: 4px; padding-bottom: 4px; }
   #img { flex: none; height: 40px; width: 40px; padding: 0; display: flex; align-items: center; justify-content: center; color: #bbb; }
   #mic { display: none; }
   body.voice #mic { flex: none; height: 40px; width: 40px; padding: 0; display: flex; align-items: center; justify-content: center; color: #bbb; }
@@ -123,9 +125,9 @@
   #msg.err { color: #f77; }
 
   /* bottom sheet */
-  #shade { position: fixed; inset: 0; z-index: 30; background: #0008; display: none; }
+  #shade { position: absolute; inset: 0; z-index: 30; background: #0008; display: none; }
   #shade.open { display: block; }
-  #sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #252526; border-radius: 14px 14px 0 0; padding: 12px 12px calc(14px + env(safe-area-inset-bottom)); max-height: 75dvh; overflow-y: auto; transform: translateY(105%); transition: transform .2s; }
+  #sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; background: #252526; border-radius: 14px 14px 0 0; padding: 12px 12px calc(14px + env(safe-area-inset-bottom)); max-height: 72%; overflow-y: auto; -webkit-overflow-scrolling: touch; transform: translateY(105%); transition: transform .2s; }
   #sheet.open { transform: none; }
   #sheet h3 { margin: 2px 4px 10px; font-size: 15px; color: #ccc; font-weight: 600; }
   .opt { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 11px 12px; margin-bottom: 6px; white-space: normal; }
@@ -164,7 +166,7 @@
   .assistant code[data-file], .tool[data-file] { cursor: pointer; }
   .assistant code[data-file] { color: #6cb6ff; text-decoration: underline; text-decoration-color: #6cb6ff66; text-underline-offset: 2px; }
   .tool[data-file] .txt::before { content: "📄 "; }
-  #viewer { position: fixed; inset: 0; z-index: 25; background: #1e1e1e; display: none; flex-direction: column;
+  #viewer { position: absolute; inset: 0; z-index: 25; background: #1e1e1e; display: none; flex-direction: column;
             padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #viewer.open { display: flex; }
   #viewer .bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #252526; border-bottom: 1px solid #333; min-width: 0; }
@@ -183,7 +185,7 @@
   #vBody .note.err { color: #f77; }
 
   /* gate (login / offline) */
-  #gate { position: fixed; inset: 0; z-index: 20; background: #1e1e1e; display: none; flex-direction: column; gap: 12px; padding: calc(60px + env(safe-area-inset-top)) 24px 24px; }
+  #gate { position: absolute; inset: 0; z-index: 20; background: #1e1e1e; display: none; flex-direction: column; gap: 12px; padding: calc(60px + env(safe-area-inset-top)) 24px 24px; }
   #gate.open { display: flex; }
   #gate h2 { margin: 0 0 6px; font-size: 20px; color: #eee; }
   #gate input { font-size: 16px; padding: 11px; }
@@ -299,12 +301,17 @@ let crop = store.get('crop') !== 'full';
 let frame = { w: 1000, h: 800 }, panel = null, zoom = 1, tapMode = 'tap', rightNext = false;
 let windows = [], currentWindow = null;
 
-// Keep the layout above the on-screen keyboard.
+// Pin the page to the visible area. A fixed full-screen page stays under the keyboard
+// unless it follows visualViewport's height and offset.
 function fitViewport() {
   const vv = window.visualViewport;
-  if (vv) document.body.style.height = vv.height + 'px';
+  if (!vv) return;
+  document.body.style.height = Math.round(vv.height) + 'px';
+  document.body.style.top = Math.round(vv.offsetTop) + 'px';
+  document.body.classList.toggle('kb', window.innerHeight - vv.height > 140);
 }
 window.visualViewport?.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('scroll', fitViewport);
 fitViewport();
 
 function status(text, ok = true) {
@@ -654,7 +661,12 @@ function showWindows() {
   }).join('');
   openSheet('windows', `<h3>切换 Cursor 窗口</h3>${body || '<div class="hint">没有找到窗口</div>'}`);
 }
-$('title').onclick = () => { send({ t: 'windows' }); showWindows(); };
+$('title').onclick = () => {
+  $('text').blur();
+  openSheet('menu', '<h3>切换项目会话</h3><div class="hint">正在读取…</div>');
+  send({ t: 'windows' });
+  send({ t: 'openMenu', kind: 'history' });
+};
 
 const MENU_TITLE = { mode: '选择模式', model: '选择模型', history: '历史对话' };
 // Sidebar history labels arrive as "项目 · 对话标题". Group those; leave model/mode lists flat.
@@ -667,7 +679,7 @@ function historyEntry(it) {
 
 function menuButtons(kind, items) {
   const button = it => {
-    const pick = `<button class="opt ${it.checked ? 'cur' : ''}" data-kind="${kind}" data-label="${esc(it.label)}"><span class="lbl">${esc(it.text || it.label)}</span></button>`;
+    const pick = `<button class="opt ${it.checked ? 'cur' : ''}" data-kind="${kind}" data-label="${esc(it.label)}" data-agent="${esc(it.id || '')}"><span class="lbl">${esc(it.text || it.label)}</span></button>`;
     return it.params ? `<div class="optRow">${pick}<button class="paramBtn" data-params="${esc(it.id)}" data-plabel="${esc(it.label)}">参数</button></div>` : pick;
   };
   if (kind !== 'history') return items.map(it => button({ ...it, text: it.label })).join('');
@@ -683,11 +695,18 @@ function menuButtons(kind, items) {
 }
 
 function showMenu(kind, items, max) {
-  if (!items.length) return status('菜单是空的，可能 Cursor 版本不同', false);
+  if (!items.length) {
+    if (kind === 'history') return showWindows();
+    return status('菜单是空的，可能 Cursor 版本不同', false);
+  }
   status('');
   const maxRow = typeof max === 'boolean'
     ? `<button class="opt" data-max><span class="lbl">MAX Mode<span class="sub">更大上下文、更贵</span></span><span class="switch ${max ? 'on' : ''}"></span></button>` : '';
-  openSheet('menu', `<h3>${MENU_TITLE[kind] || ''}</h3>` + maxRow + menuButtons(kind, items));
+  const title = kind === 'history' ? '切换项目会话' : (MENU_TITLE[kind] || '');
+  const extra = kind === 'history' && windows.length > 1
+    ? `<div class="grp">窗口</div>` + windows.map(w => `<button class="opt ${w.id === currentWindow ? 'cur' : ''}" data-win="${esc(w.id)}"><span class="tag">${KIND_TAG[w.kind] || ''}</span><span class="lbl">${esc(winLabel(w.title || '').name)}</span></button>`).join('')
+    : '';
+  openSheet('menu', `<h3>${title}</h3>` + maxRow + menuButtons(kind, items) + extra);
 }
 
 function showChanges(m) {
@@ -888,7 +907,7 @@ $('sheet').addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.win) { closeSheet(); return send({ t: 'attach', id: b.dataset.win }); }
-  if (b.dataset.kind) { closeSheet(); status('切换中…'); return send({ t: 'pickMenu', kind: b.dataset.kind, label: b.dataset.label }); }
+  if (b.dataset.kind) { closeSheet(); status('切换中…'); return send({ t: 'pickMenu', kind: b.dataset.kind, label: b.dataset.label, id: b.dataset.agent || '' }); }
   if (b.dataset.chopen) { closeSheet(); return openFile(b.dataset.chopen); }
   if (b.dataset.ch) {
     const undo = b.dataset.act2 === 'undo';
@@ -1323,8 +1342,12 @@ document.querySelectorAll('[data-key]').forEach(b => b.onclick = () => send({ t:
 
 /* ---------- composer ---------- */
 const text = $('text');
-function autosize() { text.style.height = 'auto'; text.style.height = text.scrollHeight + 'px'; }
+function autosize() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 96) + 'px'; }
 text.addEventListener('input', autosize);
+text.addEventListener('focus', () => {
+  setTimeout(fitViewport, 50);
+  setTimeout(() => { fitViewport(); list.scrollTop = list.scrollHeight; }, 300);
+});
 $('send').onclick = () => {
   const v = text.value;
   if (!v.trim()) return;
