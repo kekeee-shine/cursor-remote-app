@@ -1043,7 +1043,13 @@ function renderItem(it) {
 const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
 
 let lastChat = null;
+let lastAgent = '';
 function renderChat(chat) {
+  if (chat?.agent && chat.agent !== lastAgent) {
+    cache.clear();
+    lastAgent = chat.agent;
+    list.scrollTop = list.scrollHeight;
+  }
   lastChat = chat;
   $('empty').hidden = !!chat;
   $('older').hidden = !chat;
