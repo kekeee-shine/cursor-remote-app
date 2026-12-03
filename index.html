@@ -25,11 +25,11 @@
   button.on, button.primary { background: #0e639c; border-color: #1177bb; color: #fff; }
   [hidden] { display: none !important; }
 
-  header { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #252526; border-bottom: 1px solid #333; min-width: 0; }
+  header { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; background: #252526; border-bottom: 1px solid #333; min-width: 0; }
   #dot { width: 9px; height: 9px; border-radius: 50%; background: #c33; flex: none; }
   #dot.ok { background: #3c3; }
-  .agentSide { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
-  #title { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; background: none; border: none; padding: 4px 2px; text-align: left; color: #ccc; font-size: 14px; }
+  .agentSide { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
+  #title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; background: none; border: none; padding: 4px 2px; text-align: left; color: #ccc; font-size: 14px; }
   #title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #title::after { content: "▾"; color: #888; flex: none; }
   .headAct { flex: none; padding: 3px 8px; font-size: 12.5px; border-radius: 14px; }
@@ -41,6 +41,8 @@
   #ideSwitch button { display: flex; align-items: center; gap: 3px; padding: 5px 7px; font-size: 11px; line-height: 1; }
   #ideSwitch button svg { flex: none; }
   #ideSwitch button:disabled { opacity: .35; }
+  #headTools { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; min-width: 0; }
+  #headTools .seg { margin-left: auto; }
 
   main { flex: 1; min-height: 0; position: relative; }
   .view { position: absolute; inset: 0; display: none; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -212,18 +214,20 @@
   <span id="dot"></span>
   <div class="agentSide">
     <button id="title"><span id="titleText">连接中…</span></button>
-    <button id="pickHistory" class="headAct">历史</button>
-    <button id="newChat" class="headAct">＋ 新建</button>
-  </div>
-  <div class="seg">
-    <button id="tabChat" class="on">对话</button>
-    <button id="tabScreen">画面</button>
   </div>
   <div id="ideSwitch" class="seg" role="group" aria-label="切换 Cursor 或 Antigravity">
     <button type="button" data-ide-switch="cursor" aria-label="Cursor"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M3 2.2 13.2 7.1c.7.3.6 1.3-.1 1.5L9.2 9.7l-1.2 3.8c-.2.7-1.2.8-1.5.1L3 2.2z"/></svg><span>Cursor</span></button>
     <button type="button" data-ide-switch="agy" aria-label="Antigravity"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 1.4 9.4 6H14l-3.7 2.8 1.4 4.6L8 10.6 4.3 13.4 5.7 8.8 2 6h4.6L8 1.4z"/></svg><span>Antigravity</span></button>
   </div>
   <button id="menuBtn">⋯</button>
+  <nav id="headTools">
+    <button id="pickHistory" class="headAct">历史</button>
+    <button id="newChat" class="headAct">＋ 新建</button>
+    <div class="seg">
+      <button id="tabChat" class="on">对话</button>
+      <button id="tabScreen">画面</button>
+    </div>
+  </nav>
 </header>
 
 <main>
