@@ -636,7 +636,7 @@ function ask(question, ok = '确定') {
 // Buttons on Cursor's own cards that stop, reject or discard work.
 const RISKY = /^(stop|reject|deny|undo|discard|revert|cancel|delete|remove|停止|拒绝|撤销|丢弃|取消|删除)/i;
 
-const KIND_TAG = { agents: 'Agents', ssh: 'SSH', local: '本地' };
+const KIND_TAG = { agents: 'Agents', ssh: 'SSH', local: '本地', agy: 'IDE' };
 
 // Cursor titles: "file.py — Folder [SSH: host]" on macOS, "file.py - Folder - Cursor" on Windows.
 // The window is identified by the project folder (+ host), not the open file.
@@ -646,7 +646,7 @@ function winLabel(title) {
   const host = /\[SSH: ([^\]]+)\]/.exec(raw)?.[1];
   const parts = raw.replace(/\s*\[SSH: [^\]]+\]\s*$/, '').replace(/^●\s*/, '').trim()
     .split(/\s+—\s+|\s+-\s+/).map(s => s.trim()).filter(Boolean);
-  if (parts.length > 1 && parts[parts.length - 1] === 'Cursor') parts.pop();
+  if (parts.length > 1 && (parts[parts.length - 1] === 'Cursor' || parts[parts.length - 1] === 'Antigravity IDE')) parts.pop();
   const folder = parts.pop() || raw;
   const name = host ? `${folder} · ${host}` : folder;
   return { name, file: parts.join(' — '), project: name };
