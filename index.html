@@ -590,12 +590,16 @@ function connect() {
     else if (m.t === 'chat') renderChat(m.chat);
     else if (m.t === 'frame') onFrame(m);
     else if (m.t === 'panel') { panel = m.rect; layoutStage(); applyQuality(); }
-    else if (m.t === 'windows') { windows = m.list; currentWindow = m.current; if (sheetKind === 'windows') showWindows(); }
+    else if (m.t === 'windows') {
+      windows = m.list; currentWindow = m.current;
+      if (sheetKind === 'windows') sheetIde ? showIdeWindows(sheetIde) : showIdePicker();
+    }
     else if (m.t === 'attached') {
       store.set('window', m.id);
       currentWindow = m.id;
       $('titleText').textContent = winLabel(m.title).name;
       send({ t: 'windows' });
+      if (pendingSessions) { pendingSessions = false; openSessionList(); }
     }
     else if (m.t === 'sessions') showSessions(m.list || []);
     else if (m.t === 'menu') showMenu(m.kind, m.items, m.max);
@@ -636,7 +640,10 @@ function ask(question, ok = '确定') {
 // Buttons on Cursor's own cards that stop, reject or discard work.
 const RISKY = /^(stop|reject|deny|undo|discard|revert|cancel|delete|remove|停止|拒绝|撤销|丢弃|取消|删除)/i;
 
-const KIND_TAG = { agents: 'Agents', ssh: 'SSH', local: '本地', agy: 'IDE' };
+const KIND_TAG = { agents: 'Agents', ssh: 'SSH', local: '本地', agy: 'Antigravity' };
+let pendingSessions = false;
+let sheetIde = null;
+function familyOf(w) { return w.kind === 'agy' ? 'agy' : 'cursor'; }
 
 // Cursor titles: "file.py — Folder [SSH: host]" on macOS, "file.py - Folder - Cursor" on Windows.
 // The window is identified by the project folder (+ host), not the open file.
@@ -652,6 +659,41 @@ function winLabel(title) {
   return { name, file: parts.join(' — '), project: name };
 }
 
+function showIdePicker() {
+  sheetIde = null;
+  const current = windows.find(w => w.id === currentWindow);
+  const curFam = current ? familyOf(current) : '';
+  const families = [
+    { id: 'cursor', name: 'Cursor' },
+    { id: 'agy', name: 'Antigravity' },
+  ];
+  const body = families.map(f => {
+    const n = windows.filter(w => familyOf(w) === f.id).length;
+    const sub = n ? `${n} 个窗口` : '未连接';
+    return `<button class="opt ${f.id === curFam ? 'cur' : ''}" ${n ? `data-ide="${f.id}"` : 'disabled'}><span class="lbl">${f.name}<span class="sub">${sub}</span></span></button>`;
+  }).join('');
+  openSheet('windows', `<h3>选择</h3>${body}`);
+}
+function showIdeWindows(ide) {
+  sheetIde = ide;
+  const list = windows.filter(w => familyOf(w) === ide);
+  if (!list.length) return showIdePicker();
+  if (list.length === 1) {
+    closeSheet();
+    pendingSessions = true;
+    if (list[0].id === currentWindow) { pendingSessions = false; openSessionList(); }
+    else send({ t: 'attach', id: list[0].id });
+    return;
+  }
+  const body = list.map(w => `<button class="opt ${w.id === currentWindow ? 'cur' : ''}" data-win="${esc(w.id)}" data-then="sessions"><span class="lbl">${esc(winLabel(w.title || '').name)}</span></button>`).join('');
+  openSheet('windows', `<h3>${ide === 'agy' ? 'Antigravity' : 'Cursor'}</h3><button class="opt" data-ide-back><span class="lbl">返回</span></button>${body}`);
+}
+function openSessionList() {
+  $('text').blur();
+  $('sessionPanel').innerHTML = '<h3>切换项目会话</h3><div class="hint">正在读取…</div>';
+  $('chatView').classList.add('picking');
+  send({ t: 'sessions' });
+}
 function showWindows() {
   const groups = new Map();
   for (const w of windows) {
@@ -677,7 +719,7 @@ function showWindows() {
     }).join('');
     return head + rows;
   }).join('');
-  openSheet('windows', `<h3>切换 Cursor 窗口</h3>${body || '<div class="hint">没有找到窗口</div>'}`);
+  openSheet('windows', `<h3>切换窗口</h3>${body || '<div class="hint">没有找到窗口</div>'}`);
 }
 function closeSessions() { $('chatView').classList.remove('picking'); }
 function showSessions(list) {
@@ -702,9 +744,8 @@ $('sessionPanel').onclick = e => {
 $('title').onclick = () => {
   if ($('chatView').classList.contains('picking')) return closeSessions();
   $('text').blur();
-  $('sessionPanel').innerHTML = '<h3>切换项目会话</h3><div class="hint">正在读取…</div>';
-  $('chatView').classList.add('picking');
-  send({ t: 'sessions' });
+  send({ t: 'windows' });
+  showIdePicker();
 };
 
 const MENU_TITLE = { mode: '选择模式', model: '选择模型', history: '历史对话' };
@@ -735,8 +776,9 @@ function menuButtons(kind, items) {
 
 function showMenu(kind, items, max) {
   if (!items.length) {
-    if (kind === 'history') return showWindows();
-    return status('菜单是空的，可能 Cursor 版本不同', false);
+    if (kind === 'history') return showIdePicker();
+    const agy = windows.find(w => w.id === currentWindow)?.kind === 'agy';
+    return status(kind === 'model' && agy ? 'Antigravity 里没有可选模型' : '菜单是空的，可能 Cursor 版本不同', false);
   }
   status('');
   const maxRow = typeof max === 'boolean'
@@ -945,7 +987,13 @@ function showInstallHelp() {
 $('sheet').addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.win) { closeSheet(); return send({ t: 'attach', id: b.dataset.win }); }
+  if (b.dataset.ide) return showIdeWindows(b.dataset.ide);
+  if ('ideBack' in b.dataset) return showIdePicker();
+  if (b.dataset.win) {
+    closeSheet();
+    if (b.dataset.then === 'sessions') pendingSessions = true;
+    return send({ t: 'attach', id: b.dataset.win });
+  }
   if (b.dataset.kind) { closeSheet(); status('切换中…'); return send({ t: 'pickMenu', kind: b.dataset.kind, label: b.dataset.label, id: b.dataset.agent || '' }); }
   if (b.dataset.chopen) { closeSheet(); return openFile(b.dataset.chopen); }
   if (b.dataset.ch) {
