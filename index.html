@@ -37,6 +37,10 @@
   .seg button { border: none; border-radius: 0; padding: 5px 12px; background: #2d2d2d; }
   .seg button.on { background: #0e639c; }
   #menuBtn { flex: none; padding: 5px 10px; }
+  #ideSwitch { flex: none; }
+  #ideSwitch button { display: flex; align-items: center; gap: 3px; padding: 5px 7px; font-size: 11px; line-height: 1; }
+  #ideSwitch button svg { flex: none; }
+  #ideSwitch button:disabled { opacity: .35; }
 
   main { flex: 1; min-height: 0; position: relative; }
   .view { position: absolute; inset: 0; display: none; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -214,6 +218,10 @@
   <div class="seg">
     <button id="tabChat" class="on">对话</button>
     <button id="tabScreen">画面</button>
+  </div>
+  <div id="ideSwitch" class="seg" role="group" aria-label="切换 Cursor 或 Antigravity">
+    <button type="button" data-ide-switch="cursor" aria-label="Cursor"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M3 2.2 13.2 7.1c.7.3.6 1.3-.1 1.5L9.2 9.7l-1.2 3.8c-.2.7-1.2.8-1.5.1L3 2.2z"/></svg><span>Cursor</span></button>
+    <button type="button" data-ide-switch="agy" aria-label="Antigravity"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 1.4 9.4 6H14l-3.7 2.8 1.4 4.6L8 10.6 4.3 13.4 5.7 8.8 2 6h4.6L8 1.4z"/></svg><span>Antigravity</span></button>
   </div>
   <button id="menuBtn">⋯</button>
 </header>
@@ -592,12 +600,14 @@ function connect() {
     else if (m.t === 'panel') { panel = m.rect; layoutStage(); applyQuality(); }
     else if (m.t === 'windows') {
       windows = m.list; currentWindow = m.current;
-      if (sheetKind === 'windows') sheetIde ? showIdeWindows(sheetIde) : showIdePicker();
+      updateIdeSwitch();
+      if (sheetKind === 'windows' && sheetIde) showIdeWindows(sheetIde);
     }
     else if (m.t === 'attached') {
       store.set('window', m.id);
       currentWindow = m.id;
       $('titleText').textContent = winLabel(m.title).name;
+      updateIdeSwitch();
       send({ t: 'windows' });
       if (pendingSessions) { pendingSessions = false; openSessionList(); }
     }
@@ -686,7 +696,30 @@ function showIdeWindows(ide) {
     return;
   }
   const body = list.map(w => `<button class="opt ${w.id === currentWindow ? 'cur' : ''}" data-win="${esc(w.id)}" data-then="sessions"><span class="lbl">${esc(winLabel(w.title || '').name)}</span></button>`).join('');
-  openSheet('windows', `<h3>${ide === 'agy' ? 'Antigravity' : 'Cursor'}</h3><button class="opt" data-ide-back><span class="lbl">返回</span></button>${body}`);
+  openSheet('windows', `<h3>${ide === 'agy' ? 'Antigravity' : 'Cursor'}</h3>${body}`);
+}
+function updateIdeSwitch() {
+  const current = windows.find(w => w.id === currentWindow);
+  const fam = current ? familyOf(current) : '';
+  document.querySelectorAll('#ideSwitch [data-ide-switch]').forEach(b => {
+    const ide = b.dataset.ideSwitch;
+    const n = windows.filter(w => familyOf(w) === ide).length;
+    b.classList.toggle('on', ide === fam);
+    b.disabled = n === 0;
+  });
+}
+function switchIde(ide) {
+  const list = windows.filter(w => familyOf(w) === ide);
+  if (!list.length) return status(ide === 'agy' ? 'Antigravity 未连接' : 'Cursor 未连接', false);
+  $('text').blur();
+  if ($('chatView').classList.contains('picking')) closeSessions();
+  if (list.length > 1) {
+    send({ t: 'windows' });
+    showIdeWindows(ide);
+    return;
+  }
+  if (list[0].id === currentWindow) openSessionList();
+  else send({ t: 'attach', id: list[0].id });
 }
 function openSessionList() {
   $('text').blur();
@@ -744,8 +777,12 @@ $('sessionPanel').onclick = e => {
 $('title').onclick = () => {
   if ($('chatView').classList.contains('picking')) return closeSessions();
   $('text').blur();
-  send({ t: 'windows' });
-  showIdePicker();
+  openSessionList();
+};
+$('ideSwitch').onclick = e => {
+  const b = e.target.closest('[data-ide-switch]');
+  if (!b || b.disabled) return;
+  switchIde(b.dataset.ideSwitch);
 };
 
 const MENU_TITLE = { mode: '选择模式', model: '选择模型', history: '历史对话' };
@@ -776,7 +813,7 @@ function menuButtons(kind, items) {
 
 function showMenu(kind, items, max) {
   if (!items.length) {
-    if (kind === 'history') return showIdePicker();
+    if (kind === 'history') return status('没有历史对话', false);
     const agy = windows.find(w => w.id === currentWindow)?.kind === 'agy';
     return status(kind === 'model' && agy ? 'Antigravity 里没有可选模型' : '菜单是空的，可能 Cursor 版本不同', false);
   }
